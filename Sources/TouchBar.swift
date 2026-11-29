@@ -61,6 +61,14 @@ final class TamaController: NSObject, NSTouchBarDelegate {
     private static let cureID = NSTouchBarItem.Identifier("it.tamagochi.cure")
     private static let eggID = NSTouchBarItem.Identifier("it.tamagochi.egg")
     private static let daysID = NSTouchBarItem.Identifier("it.tamagochi.days")
+    private static let batteryID = NSTouchBarItem.Identifier("it.tamagochi.battery")
+    private let battery = BatteryMonitor()
+    private let batteryLabel: NSTextField = {
+        let l = NSTextField(labelWithString: "🔋 –")
+        l.alignment = .center
+        l.widthAnchor.constraint(equalToConstant: 62).isActive = true
+        return l
+    }()
     private static let netID = NSTouchBarItem.Identifier("it.tamagochi.net")
     private let net = NetMonitor()
     private var netTimer: Timer?
@@ -92,11 +100,12 @@ final class TamaController: NSObject, NSTouchBarDelegate {
     let scene: SceneView
     private var buttons: [NSTouchBarItem.Identifier: NSButton] = [:]
     private var lastLook: String?
+    var onLookChange: (() -> Void)?
 
     private(set) lazy var touchBar: NSTouchBar = {
         let bar = NSTouchBar()
         bar.delegate = self
-        bar.defaultItemIdentifiers = [Self.sceneID] + specs.map { $0.id } + [Self.daysID, Self.netID]
+        bar.defaultItemIdentifiers = [Self.sceneID] + specs.map { $0.id } + [Self.daysID, Self.netID, Self.batteryID]
         return bar
     }()
 
@@ -116,12 +125,26 @@ final class TamaController: NSObject, NSTouchBarDelegate {
 
     func pause() {
         scene.stop()
+        battery.stop()
         netTimer?.invalidate()
         netTimer = nil
     }
 
+    private func updateBattery() {
+        guard let pct = battery.percent else { batteryLabel.stringValue = "🔌"; return }
+        let icon = battery.charging ? "⚡️" : (battery.onAC ? "🔌" : "🔋")
+        let low = pct <= 20 && !battery.onAC
+        batteryLabel.attributedStringValue = NSAttributedString(string: "\(icon) \(pct)%", attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .semibold),
+            .foregroundColor: low ? NSColor.systemRed : NSColor.white,
+        ])
+    }
+
     func resume() {
         scene.start()
+        battery.onChange = { [weak self] in self?.updateBattery() }
+        battery.start()
+        updateBattery()
         guard netTimer == nil else { return }
         net.reset()
         sampleNet()
@@ -147,6 +170,7 @@ final class TamaController: NSObject, NSTouchBarDelegate {
         if identifier == Self.sceneID { item.view = scene; return item }
         if identifier == Self.daysID { item.view = daysLabel; return item }
         if identifier == Self.netID { item.view = netLabel; return item }
+        if identifier == Self.batteryID { item.view = batteryLabel; return item }
         guard let spec = specs.first(where: { $0.id == identifier }) else { return nil }
         let button = NSButton(title: spec.title, target: self, action: spec.action)
         button.font = .systemFont(ofSize: 17)
@@ -202,7 +226,7 @@ final class TamaController: NSObject, NSTouchBarDelegate {
         if look != lastLook {
             lastLook = look
             SystemTouchBar.updateTray(image: trayImage())
-            NSApp?.applicationIconImage = dockIcon()
+            onLookChange?()
         }
     }
 
@@ -224,11 +248,9 @@ final class TamaController: NSObject, NSTouchBarDelegate {
         return sp.image(cell: 1.5, pad: 0, palette: pal)
     }
 
-    func dockIcon() -> NSImage {
-        let (sp, pal) = currentSprite()
-        let cell = CGFloat(Int(96 / CGFloat(max(sp.w, sp.h))))
-        let pad = 2
-        let img = sp.image(cell: cell, pad: pad, palette: pal, background: NSColor(white: 0.08, alpha: 1), corner: 22)
-        return img
+    /// Icona per la barra dei menu: sagoma bianca del pet attuale (template), alta fino a ~21 punti.
+    func menuBarImage() -> NSImage {
+        let (sp, _) = currentSprite()
+        return sp.templateImage(cell: 1.5)
     }
 }

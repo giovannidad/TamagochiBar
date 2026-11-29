@@ -12,10 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var ticker: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        buildMenu()
         pet = Pet()
         controller = TamaController(pet: pet)
-        NSApp.applicationIconImage = controller.dockIcon()
+        setupStatusItem()
         SystemTouchBar.installTray(target: controller, action: #selector(TamaController.showBar),
                                    image: controller.trayImage())
         if !SystemTouchBar.present(controller.touchBar) { NSApp.touchBar = controller.touchBar }
@@ -102,22 +101,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    private func buildMenu() {
-        let main = NSMenu()
-        let appItem = NSMenuItem()
-        main.addItem(appItem)
+    // MARK: Icona nella barra dei menu (in alto)
+
+    private var statusItem: NSStatusItem?
+
+    private func setupStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.image = controller.menuBarImage()
+        item.button?.toolTip = "Tamagochi"
+
         let menu = NSMenu()
-        menu.addItem(withTitle: "Mostra sulla Touch Bar", action: #selector(showBar), keyEquivalent: "t")
-        menu.addItem(withTitle: "Avvia al login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
+        let show = NSMenuItem(title: "Mostra sulla Touch Bar", action: #selector(showBar), keyEquivalent: "")
+        show.target = self
+        let login = NSMenuItem(title: "Avvia al login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
+        login.target = self
+        let quit = NSMenuItem(title: "Esci da Tamagochi", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(show)
+        menu.addItem(login)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Esci da Tamagochi", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appItem.submenu = menu
-        NSApp.mainMenu = main
+        menu.addItem(quit)
+        item.menu = menu
+        statusItem = item
+
+        // L'icona in alto riflette il pet attuale (uovo, baby, adulto...).
+        controller.onLookChange = { [weak self] in
+            guard let self else { return }
+            self.statusItem?.button?.image = self.controller.menuBarImage()
+        }
     }
 }
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(.accessory)   // niente icona nel Dock: vive nella barra dei menu
 app.run()

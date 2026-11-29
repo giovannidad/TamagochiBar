@@ -40,6 +40,35 @@ struct Sprite {
     var eyeRight = 0
     var eyeH = 1
     var mouthRow = 0
+    var isEgg = false
+
+    /// Sagoma monocromatica (template): macOS la disegna bianca sulla barra dei menu scura
+    /// e nera su quella chiara. Occhi e bocca (o le macchie dell'uovo) sono "buchi".
+    func templateImage(cell: CGFloat) -> NSImage {
+        let size = NSSize(width: CGFloat(w) * cell, height: CGFloat(h) * cell)
+        let img = NSImage(size: size, flipped: true) { _ in
+            NSGraphicsContext.current?.shouldAntialias = false
+            func rect(_ x: Int, _ y: Int, _ cw: Int = 1, _ ch: Int = 1) -> NSRect {
+                NSRect(x: CGFloat(x) * cell, y: CGFloat(y) * cell, width: CGFloat(cw) * cell, height: CGFloat(ch) * cell)
+            }
+            NSColor.black.setFill()
+            for r in 0..<self.h {
+                for x in 0..<self.w where self.cells[r][x] != .empty { rect(x, r).fill() }
+            }
+            if self.isEgg {
+                for r in 0..<self.h {
+                    for x in 0..<self.w where self.cells[r][x] == .accent { rect(x, r).fill(using: .clear) }
+                }
+            } else {
+                rect(self.eyeLeft, self.eyeRow, 1, self.eyeH).fill(using: .clear)
+                rect(self.eyeRight, self.eyeRow, 1, self.eyeH).fill(using: .clear)
+                rect(self.w / 2 - 1, self.mouthRow, 2, 1).fill(using: .clear)
+            }
+            return true
+        }
+        img.isTemplate = true
+        return img
+    }
 
     mutating func addOutline() {
         let src = cells
@@ -186,6 +215,7 @@ struct Sprite {
         }
         var sp = Sprite(w: w, h: h, cells: c)
         sp.addOutline()
+        sp.isEgg = true
         return sp
     }
 

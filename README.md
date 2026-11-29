@@ -12,10 +12,15 @@ Un Tamagotchi che vive nella **Touch Bar** del MacBook Pro. Ogni uovo genera una
 - **Pixel art casuale:** ogni nascita genera una creatura simmetrica diversa (orecchie, antenne, corna, piedi, pancia, strisce, macchie) con una palette di colori casuale che dura tutta la vita.
 - **Ciclo di vita:** uovo → baby → bambino → adulto → (se trascurato, o di vecchiaia) morte. Dopo la morte puoi far nascere un nuovo uovo.
 - **Animato:** il pet passeggia per la barra, sbatte le palpebre, dorme, mangia, salta e si arrabbia o piange quando sta male. Se gli serve qualcosa compare un fumetto con l'icona del bisogno.
-- **Contatore dei giorni** di vita (☀️) e **velocità di rete** in download (↓) e upload (↑) a destra della barra.
+- **Contatore dei giorni** di vita (☀️), **velocità di rete** in download (↓) e upload (↑) e **percentuale della batteria** (🔋, ⚡️ in carica, 🔌 a rete) a destra della barra.
 - **Sempre visibile:** la barra resta mostrata sopra le altre app.
+- **Vive nella barra dei menu** in alto: niente icona nel Dock. L'icona in alto è la sagoma bianca del pet attuale (bianca sulla barra scura, nera su quella chiara) e apre il menu (mostra sulla Touch Bar, avvia al login, esci).
 - **Avvio automatico** al login, con salvataggio dello stato.
 - **Pochissima batteria:** ridisegna solo quando cambia qualcosa, scende a 1 fotogramma al secondo quando il pet dorme e ferma tutti i timer a schermo spento o Mac in stop.
+
+Icona nella barra dei menu (anteprima, dall'uovo all'adulto):
+
+![Icona bianca nella barra dei menu](docs/screenshots/menubar.png)
 
 ![Galleria di creature](docs/screenshots/gallery.png)
 
@@ -35,7 +40,7 @@ Tutto con i tocchi sulla Touch Bar.
 | 💊 | Cura il pet quando è malato (attivo solo in quel caso). |
 | 🥚 | Nuovo uovo (attivo solo dopo la morte). |
 
-In alto a sinistra: i cuori sono la felicità, le mele la sazietà e la barretta blu l'energia. A destra dei pulsanti: ☀️ giorni di vita, poi ↓ e ↑ la velocità di rete.
+In alto a sinistra: i cuori sono la felicità, le mele la sazietà e la barretta blu l'energia. A destra dei pulsanti: ☀️ giorni di vita, poi ↓ e ↑ la velocità di rete e infine la batteria (rossa sotto il 20%).
 
 ### Tempi di gioco
 
@@ -86,7 +91,7 @@ L'app è firmata in modo *ad hoc* (non con un Apple Developer ID): su un altro M
 
 ### Se la barra non si vede
 
-- Premi **⌘T** con l'app in primo piano, o clicca l'icona nel Dock.
+- Clicca l'icona del pet nella barra dei menu in alto → **Mostra sulla Touch Bar**.
 - Tocca l'icona uovo nella Control Strip.
 
 ## Come funziona
@@ -105,6 +110,7 @@ L'app è firmata in modo *ad hoc* (non con un Apple Developer ID): su un altro M
 | `Sources/SceneView.swift` | Scena animata disegnata sulla barra |
 | `Sources/TouchBar.swift` | Pulsanti, contatori e presentazione sulla Touch Bar |
 | `Sources/Network.swift` | Velocità di rete |
+| `Sources/Battery.swift` | Percentuale della batteria |
 | `Sources/Snapshot.swift` | Modalità di prova senza Touch Bar |
 | `Sources/main.swift` | Avvio, menu, avvio al login, gestione pausa/ripresa |
 | `build.sh`, `package.sh`, `install.sh` | Compilazione, pacchetti e installazione |
@@ -124,6 +130,6 @@ Salva `gallery.png` e `states.png` con la scena in vari stati.
 
 ## Disinstallare
 
-1. Chiudi l'app (⌘Q) e disattiva **Avvia al login** dal menu.
+1. Dal menu dell'icona in alto disattiva **Avvia al login**, poi scegli **Esci da Tamagochi**.
 2. Elimina `/Applications/Tamagochi.app`.
 3. Facoltativo: elimina lo stato salvato `~/Library/Application Support/Tamagochi`.
