@@ -5,6 +5,10 @@ Un Tamagotchi che vive nella **Touch Bar** del MacBook Pro. Ogni uovo genera una
 ![La Touch Bar con il pet](docs/screenshots/touchbar-1.png)
 ![Il pet si è spostato](docs/screenshots/touchbar-2.png)
 
+Mentre usi Claude, il pet lavora al cantiere:
+
+![Il pet costruisce una casa](docs/screenshots/touchbar-lavoro.png)
+
 *(Screenshot reali della Touch Bar di un MacBook Pro 16" del 2019.)*
 
 ## Cosa fa
@@ -12,6 +16,7 @@ Un Tamagotchi che vive nella **Touch Bar** del MacBook Pro. Ogni uovo genera una
 - **Pixel art casuale:** ogni nascita genera una creatura simmetrica diversa (orecchie, antenne, corna, piedi, pancia, strisce, macchie) con una palette di colori casuale che dura tutta la vita.
 - **Ciclo di vita:** uovo → baby → bambino → adulto → (se trascurato, o di vecchiaia) morte. Dopo la morte puoi far nascere un nuovo uovo.
 - **Animato:** il pet passeggia per la barra, sbatte le palpebre, dorme, mangia, salta e si arrabbia o piange quando sta male. Se gli serve qualcosa compare un fumetto con l'icona del bisogno.
+- **Modalità lavoro:** quando usi l'app **Claude** per Mac il pet indossa l'elmetto e si mette a lavorare, facendo finta di costruire qualcosa (una casa, una torre o un razzo, a rotazione). Appena cambi app torna a passeggiare.
 - **Contatore dei giorni** di vita (☀️), **velocità di rete** in download (↓) e upload (↑) e **percentuale della batteria** (🔋, ⚡️ in carica, 🔌 a rete) a destra della barra.
 - **Sempre visibile:** la barra resta mostrata sopra le altre app.
 - **Vive nella barra dei menu** in alto: niente icona nel Dock. L'icona in alto è la sagoma bianca del pet attuale (bianca sulla barra scura, nera su quella chiara) e apre il menu (mostra sulla Touch Bar, avvia al login, esci).

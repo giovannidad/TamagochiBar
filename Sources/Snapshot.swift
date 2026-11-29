@@ -86,6 +86,14 @@ func runSnapshot(dir: String) {
     states.append(scene(PetState(seed: seed, stage: .adult, fullness: 15, happiness: 45, poops: 3), frame: 16))
     states.append(scene(PetState(seed: seed, stage: .adult, fullness: 60, happiness: 80), frame: 10, anim: .eat))
     states.append(scene(PetState(seed: seed, stage: .child, fullness: 60, happiness: 80), frame: 10, anim: .cuddle))
+    for bp in 0..<3 {
+        let v = scene(PetState(seed: seed, stage: .adult, fullness: 80, happiness: 85), frame: 9, x: 70)
+        v.working = true
+        v.blueprintIndex = bp
+        v.workProgress = [40, 55, 38][bp]
+        v.workTick = 3
+        states.append(v)
+    }
     states.append(scene(PetState(seed: seed, stage: .dead)))
     write(states, to: "states.png")
 }

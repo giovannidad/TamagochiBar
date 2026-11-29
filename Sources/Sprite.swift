@@ -249,6 +249,9 @@ enum Icons {
     static let zzz = ["ZZZZ.", "...Z.", "..Z..", ".Z...", "ZZZZ."]
     static let cross = ["..R..", "..R..", "RRRRR", "..R..", "..R.."]
 
+    static let hammerUp = [".GGG.", ".GGG.", "..B..", "..B..", "..B.."]
+    static let hammerDown = ["..B..", "..B..", "..B..", ".GGG.", ".GGG."]
+
     static let colors: [Character: NSColor] = [
         "R": NSColor(red: 1.0, green: 0.25, blue: 0.35, alpha: 1),
         "g": NSColor(red: 0.3, green: 0.85, blue: 0.3, alpha: 1),
