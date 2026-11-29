@@ -24,7 +24,7 @@ final class SceneView: NSView {
 
     private var cols: Int { Int(viewWidth / u) }
 
-    init(pet: Pet, width: CGFloat = 440) {
+    init(pet: Pet, width: CGFloat = 400) {
         self.pet = pet
         self.viewWidth = width
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 30))

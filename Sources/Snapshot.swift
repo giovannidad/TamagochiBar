@@ -35,6 +35,36 @@ func runSnapshot(dir: String) {
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + name))
     }
 
+    // Anteprima dell'icona bianca della barra dei menu (uovo, baby, bambino, adulti diversi)
+    do {
+        let scale: CGFloat = 6
+        var icons: [Sprite] = [Sprite.egg(seed: 1000)]
+        for n in [8, 10, 14] { icons.append(Sprite.creature(seed: 424242, size: n)) }
+        for i in 0..<5 { icons.append(Sprite.creature(seed: UInt64(1000 + i * 7919), size: 14)) }
+        let cellW = Int(24 * scale), height = Int(26 * scale)
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: cellW * icons.count, pixelsHigh: height,
+                                   bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        NSColor(white: 0.12, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: cellW * icons.count, height: height).fill()
+        for (i, sp) in icons.enumerated() {
+            let tpl = sp.templateImage(cell: 1.5)
+            let white = NSImage(size: tpl.size, flipped: false) { r in
+                tpl.draw(in: r)
+                NSColor.white.set()
+                r.fill(using: .sourceAtop)
+                return true
+            }
+            let w = tpl.size.width * scale, h = tpl.size.height * scale
+            white.draw(in: NSRect(x: CGFloat(i * cellW) + (CGFloat(cellW) - w) / 2, y: (CGFloat(height) - h) / 2, width: w, height: h))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/menubar.png"))
+    }
+
     // Galleria: stessi stadi, semi diversi
     var gallery: [SceneView] = []
     for i in 0..<10 {
