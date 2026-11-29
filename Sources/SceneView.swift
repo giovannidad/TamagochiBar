@@ -31,7 +31,7 @@ final class SceneView: NSView {
     private var blinkUntil = 0
     private var timer: Timer?
     private var spriteCache: [String: Sprite] = [:]
-    private var paletteCache: (seed: UInt64, pal: Palette)?
+    private var creatureCache: (seed: UInt64, creature: Creature)?
 
     private var cols: Int { Int(viewWidth / u) }
 
@@ -75,7 +75,17 @@ final class SceneView: NSView {
         timer = t
     }
 
+    // Gioco: ogni volta una variante diversa a caso (salti, palla da rincorrere, magia, ballo).
+    var playVariant = 0
+    var playDir = 1
+
     func trigger(_ kind: Anim) {
+        if kind == .play {
+            var v = Int.random(in: 0..<4)
+            if v == playVariant { v = (v + 1 + Int.random(in: 0..<3)) % 4 }
+            playVariant = v
+            playDir = (cols - petX) > petX ? 1 : -1      // corre verso il lato con più spazio
+        }
         anim = (kind, frameCount)
         if timer != nil && interval != SceneView.fastInterval { schedule(SceneView.fastInterval) }
         lastKey = nil
@@ -83,7 +93,7 @@ final class SceneView: NSView {
     }
 
     private func duration(_ k: Anim) -> Int {
-        switch k { case .eat: return 14; case .play: return 18; case .refuse: return 8; case .cuddle: return 10; case .warm: return 8; case .hop: return 8 }
+        switch k { case .eat: return 14; case .play: return 26; case .refuse: return 8; case .cuddle: return 10; case .warm: return 8; case .hop: return 8 }
     }
 
     private func step() {
@@ -165,10 +175,12 @@ final class SceneView: NSView {
     }
 
     /// Elmetto, martello e goccia di sudore mentre lavora.
-    private func drawWorker(_ s: PetState, x: Int, top: Int, n: Int) {
+    private func drawWorker(_ s: PetState, sp: Sprite, x: Int, top: Int, n: Int) {
         let yellow = NSColor(red: 1, green: 0.82, blue: 0.1, alpha: 1)
-        fill(x + n / 2 - 2, top, 4, 1, yellow)
-        fill(x + n / 2 - 1, top - 1, 2, 1, yellow)
+        let fx = x * 2, ft = top * 2
+        // elmetto sulla testa
+        fillFine(fx + sp.w / 2 - 4, ft + sp.headTop - 1, 8, 2, yellow)
+        fillFine(fx + sp.w / 2 - 2, ft + sp.headTop - 2, 4, 1, yellow)
         guard doneAt == nil, anim == nil else { return }
         let down = (workTick / 3) % 2 == 1
         let hx = x + n + 1
@@ -215,15 +227,20 @@ final class SceneView: NSView {
         return h.finalize()
     }
 
+    /// Larghezza dello sprite in "pixel grandi" (2 punti): 16, 22 e 28 punti di lato.
     private func spriteSize(_ stage: Stage) -> Int {
-        switch stage { case .baby: return 8; case .child: return 10; default: return 14 }
+        switch stage { case .baby: return 8; case .child: return 11; default: return 14 }
+    }
+
+    private func stageIndex(_ stage: Stage) -> Int {
+        switch stage { case .baby: return 0; case .child: return 1; default: return 2 }
     }
 
     private func advanceMovement() {
         let s = pet.state
         guard pet.alive, !s.sleeping, anim == nil else { moving = false; return }
         let n = spriteSize(s.stage)
-        let minX = 36, maxX = max(36, cols - n - 4)
+        let minX = 44, maxX = max(44, cols - n - 4)
         petX = min(max(petX, minX), maxX)
         if working {
             // va al cantiere e si ferma lì
@@ -245,26 +262,34 @@ final class SceneView: NSView {
     // MARK: Cache
 
     private func currentSprite(_ s: PetState) -> Sprite {
-        let key = s.stage == .egg ? "\(s.seed)-egg" : "\(s.seed)-\(spriteSize(s.stage))"
+        let key = s.stage == .egg ? "\(s.seed)-egg" : "\(s.seed)-\(stageIndex(s.stage))"
         if let sp = spriteCache[key] { return sp }
         if spriteCache.count > 8 { spriteCache.removeAll() }
-        let sp = s.stage == .egg ? Sprite.egg(seed: s.seed) : Sprite.creature(seed: s.seed, size: spriteSize(s.stage))
+        let sp = s.stage == .egg ? Sprite.egg(seed: s.seed) : Sprite.creature(seed: s.seed, stage: stageIndex(s.stage))
         spriteCache[key] = sp
         return sp
     }
 
-    private func palette(_ seed: UInt64) -> Palette {
-        if let c = paletteCache, c.seed == seed { return c.pal }
-        let p = Palette(seed: seed)
-        paletteCache = (seed, p)
-        return p
+    private func creature(_ seed: UInt64) -> Creature {
+        if let c = creatureCache, c.seed == seed { return c.creature }
+        let c = Creature(seed: seed)
+        creatureCache = (seed, c)
+        return c
     }
+
+    private func palette(_ seed: UInt64) -> Palette { creature(seed).palette }
 
     // MARK: Disegno
 
     private func fill(_ x: Int, _ y: Int, _ w: Int = 1, _ h: Int = 1, _ color: NSColor) {
         color.setFill()
         NSRect(x: CGFloat(x) * u, y: CGFloat(y) * u, width: CGFloat(w) * u, height: CGFloat(h) * u).fill()
+    }
+
+    /// Rettangolo in punti (1 pixel dello sprite = 1 punto della Touch Bar).
+    private func fillFine(_ x: Int, _ y: Int, _ w: Int = 1, _ h: Int = 1, _ color: NSColor) {
+        color.setFill()
+        NSRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(w), height: CGFloat(h)).fill()
     }
 
     private func icon(_ art: [String], _ x: Int, _ y: Int, tint: NSColor = NSColor(white: 0.3, alpha: 1)) {
@@ -306,6 +331,8 @@ final class SceneView: NSView {
             icon(i < hearts ? Icons.heart : Icons.heartEmpty, 3 + i * 6, 1)
             icon(i < apples ? Icons.apple : Icons.appleEmpty, 3 + i * 6, 7)
         }
+        // tipo della creatura
+        icon(creature(s.seed).type.icon, 35, 1)
         // barra energia
         fill(3, 13, 29, 1, NSColor(white: 0.2, alpha: 1))
         fill(3, 13, Int((s.energy / 100 * 29).rounded()), 1, NSColor(red: 0.3, green: 0.7, blue: 1, alpha: 1))
@@ -314,7 +341,7 @@ final class SceneView: NSView {
     private func drawCreature(_ s: PetState) {
         let sp = currentSprite(s)
         let pal = palette(s.seed)
-        let n = sp.w
+        let n = sp.w / 2                      // larghezza in "pixel grandi" (2 punti)
         var x = petX
         var lift = 0
         var m = s.sleeping ? Mood.neutral : mood(s)
@@ -326,7 +353,19 @@ final class SceneView: NSView {
             animKind = a.kind
             switch a.kind {
             case .eat: chewing = t >= 5 && (t / 2) % 2 == 0; m = .happy
-            case .play: lift = Int(abs(sin(Double(t) * 0.55)) * 5); m = .happy
+            case .play:
+                m = .happy
+                switch playVariant {
+                case 0: lift = Int(abs(sin(Double(t) * 0.55)) * 5)                       // salti
+                case 1:                                                                    // insegue la palla
+                    let p = Int((sin(Double(t) / 26.0 * .pi) * 30).rounded())
+                    x = petX + playDir * Int(Double(p) * 0.9)
+                    lift = (t / 2) % 2
+                case 2: lift = t % 8 < 4 ? 1 : 0                                           // lancia una magia
+                default:                                                                   // balla
+                    x = petX + Int((sin(Double(t) * 0.5) * 3).rounded())
+                    lift = Int(abs(sin(Double(t) * 0.5)) * 2)
+                }
             case .refuse: x += t % 2 == 0 ? -1 : 1; m = .sad
             case .cuddle: m = .happy
             case .hop: lift = Int(abs(sin(Double(t) * 0.42)) * 4); m = .happy
@@ -335,7 +374,9 @@ final class SceneView: NSView {
         } else if moving {
             lift = (frameCount / 2) % 2
         }
-        let top = rows - n - lift
+        let top = rows - sp.h / 2 - lift
+        let fx = x * 2, ft = top * 2           // origine dello sprite in punti
+        func put(_ c: Int, _ r: Int, _ w: Int = 1, _ h: Int = 1, _ color: NSColor) { fillFine(fx + c, ft + r, w, h, color) }
 
         let sickGreen = NSColor(red: 0.45, green: 0.8, blue: 0.2, alpha: 1)
         func tint(_ c: NSColor) -> NSColor {
@@ -347,43 +388,45 @@ final class SceneView: NSView {
 
         for r in 0..<sp.h {
             for c in 0..<sp.w {
-                if let col = pal.color(sp.cells[r][c]) { fill(x + c, top + r, 1, 1, tint(col)) }
+                if let col = pal.color(sp.cells[r][c]) { put(c, r, 1, 1, tint(col)) }
             }
         }
 
-        // Occhi
+        // Occhi: grandi, scuri e con un riflesso (o luminosi per gli spettri)
         let blinking = frameCount < blinkUntil
         let open = !s.sleeping && !blinking
+        let eyeColor = sp.glowEyes ? pal.accent : pal.eye
         for ec in [sp.eyeLeft, sp.eyeRight] {
-            if open { fill(x + ec, top + sp.eyeRow, 1, sp.eyeH, pal.eye) }
-            else if sp.eyeH == 2 { fill(x + ec, top + sp.eyeRow + 1, 1, 1, pal.eye) }
-            else { fill(x + ec, top + sp.eyeRow, 1, 1, tint(pal.shade)) }
+            if open {
+                put(ec, sp.eyeRow, sp.eyeW, sp.eyeH, eyeColor)
+                put(ec, sp.eyeRow, 1, 1, .white)
+            } else {
+                put(ec, sp.eyeRow + sp.eyeH - 1, sp.eyeW, 1, pal.outline)
+            }
         }
         if m == .sad && !s.sleeping && (frameCount / 3) % 2 == 0 {
-            fill(x + sp.eyeLeft, top + sp.eyeRow + sp.eyeH, 1, 1, NSColor(red: 0.5, green: 0.8, blue: 1, alpha: 1))
+            put(sp.eyeLeft, sp.eyeRow + sp.eyeH, 1, 1, NSColor(red: 0.5, green: 0.8, blue: 1, alpha: 1))
         }
 
         // Bocca
-        let L = n / 2 - 1, R = n / 2
-        let my = top + sp.mouthRow
+        let mw = sp.w >= 22 ? 4 : 2
+        let L = sp.w / 2 - mw / 2, my = sp.mouthRow
         if chewing {
-            fill(x + L, my, 2, 2, pal.eye)
+            put(L, my, mw, 2, pal.eye)
         } else if !s.sleeping {
             switch m {
             case .happy:
-                fill(x + L, my, 2, 1, pal.eye)
-                if n >= 10 { fill(x + L - 1, my - 1, 1, 1, pal.eye); fill(x + R + 1, my - 1, 1, 1, pal.eye) }
+                put(L, my, mw, 1, pal.eye)
+                put(L - 1, my - 1, 1, 1, pal.eye); put(L + mw, my - 1, 1, 1, pal.eye)
             case .neutral:
-                if n >= 10 { fill(x + L, my, 2, 1, pal.eye) }
+                put(sp.w / 2 - 1, my, 2, 1, pal.eye)
             case .sad:
-                if n >= 10 {
-                    fill(x + L, my, 2, 1, pal.eye)
-                    fill(x + L - 1, my + 1, 1, 1, pal.eye); fill(x + R + 1, my + 1, 1, 1, pal.eye)
-                }
+                put(L, my, mw, 1, pal.eye)
+                put(L - 1, my + 1, 1, 1, pal.eye); put(L + mw, my + 1, 1, 1, pal.eye)
             }
         }
 
-        if isWorking { drawWorker(s, x: x, top: top, n: n) }
+        if isWorking { drawWorker(s, sp: sp, x: x, top: top, n: n) }
 
         // Effetti
         if s.sleeping {
@@ -393,7 +436,9 @@ final class SceneView: NSView {
         if let kind = animKind {
             switch kind {
             case .eat where t < 9:
-                icon(Icons.apple, x + n - 2 + (9 - t), top + sp.eyeRow)
+                icon(Icons.apple, x + n - 2 + (9 - t), top + sp.eyeRow / 2)
+            case .play:
+                drawPlayFX(s, x: x, top: top, n: n, t: t)
             case .cuddle, .warm, .hop:
                 icon(Icons.heart, x - 6, top + n / 2 - t)
                 icon(Icons.heart, x + n + 1, top + n / 2 - t - 2)
@@ -401,6 +446,43 @@ final class SceneView: NSView {
             }
         } else {
             drawNeedBubble(s, x: x, top: top, n: n)
+        }
+    }
+
+    /// Effetti del gioco: palla che rimbalza, magia del tipo della creatura, note musicali.
+    private func drawPlayFX(_ s: PetState, x: Int, top: Int, n: Int, t: Int) {
+        let pal = palette(s.seed)
+        let type = creature(s.seed).type
+        let dir = playDir
+        let yellow = NSColor(red: 1, green: 0.85, blue: 0.2, alpha: 1)
+        switch playVariant {
+        case 1:
+            let p = Int((sin(Double(t) / 26.0 * .pi) * 30).rounded())
+            let bx = petX + n / 2 + dir * (n / 2 + 8 + p) - 1
+            let by = rows - 3 - Int(abs(sin(Double(t) * 0.9)) * 7)
+            fill(bx + 1, by, 1, 1, pal.accent2); fill(bx, by + 1, 3, 1, pal.accent2); fill(bx + 1, by + 2, 1, 1, pal.accent2)
+            fill(bx + 1, by + 1, 1, 1, .white)
+        case 2:
+            // scintille che girano attorno e simboli del proprio tipo lanciati in avanti
+            for k in 0..<4 {
+                let a = Double(t) * 0.4 + Double(k) * .pi / 2
+                let sx = x + n / 2 + Int((cos(a) * Double(n / 2 + 4)).rounded())
+                let sy = top + n / 2 + Int((sin(a) * Double(n / 2 + 2)).rounded())
+                if (t + k) % 2 == 0 { fill(sx, sy, 1, 1, yellow); fill(sx - 1, sy, 3, 1, yellow); fill(sx, sy - 1, 1, 3, yellow) }
+                else { fill(sx, sy, 1, 1, .white) }
+            }
+            for i in 0..<3 {
+                let ts = t - 4 - i * 5
+                guard ts >= 0, ts < 14 else { continue }
+                let px = x + n / 2 + dir * (n / 2 + 2 + ts * 2) - 2
+                let py = top + n / 2 - 2 - Int((sin(Double(ts) * 0.3) * 4).rounded())
+                icon(type.icon, px, py)
+            }
+        case 3:
+            icon(Icons.note, x - 7, top + n / 2 - (t % 12))
+            icon(Icons.note, x + n + 2, top + n / 2 - ((t + 6) % 12))
+        default:
+            break
         }
     }
 
@@ -427,20 +509,21 @@ final class SceneView: NSView {
         let near = s.eggSeconds > 22
         var wig = 0
         if frameCount % (near ? 8 : 30) < 6 { wig = frameCount % 2 == 0 ? -1 : 1 }
-        let x = cols / 2 - sp.w / 2 + wig
-        let top = rows - sp.h
+        let fx = Int(viewWidth) / 2 - sp.w / 2 + wig * 2
+        let ft = 30 - sp.h
         for r in 0..<sp.h {
             for c in 0..<sp.w {
-                if let col = pal.color(sp.cells[r][c]) { fill(x + c, top + r, 1, 1, col) }
+                if let col = pal.color(sp.cells[r][c]) { fillFine(fx + c, ft + r, 1, 1, col) }
             }
         }
         if near {
-            for (dx, dy) in [(3, 3), (4, 4), (5, 3), (6, 4)] { fill(x + dx, top + dy, 1, 1, pal.outline) }
+            for (dx, dy) in [(7, 6), (8, 7), (9, 6), (10, 7), (11, 8), (6, 8)] { fillFine(fx + dx, ft + dy, 1, 1, pal.outline) }
         }
         if let a = anim, a.kind == .warm {
             let t = frameCount - a.start
+            let x = fx / 2, top = ft / 2
             icon(Icons.heart, x - 7, top + 5 - t)
-            icon(Icons.heart, x + sp.w + 2, top + 3 - t)
+            icon(Icons.heart, x + sp.w / 2 + 2, top + 3 - t)
         }
     }
 
