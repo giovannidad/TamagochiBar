@@ -118,7 +118,25 @@ final class TamaController: NSObject, NSTouchBarDelegate {
             if event == .hatched { self?.scene.trigger(.warm) }
             self?.refresh()
         }
+        watchFrontApp()
         resume()
+    }
+
+    // MARK: Modalità lavoro (quando Claude è l'app in primo piano)
+
+    private static func isClaude(_ app: NSRunningApplication?) -> Bool {
+        guard let app else { return false }
+        return app.bundleIdentifier == "com.anthropic.claudefordesktop" || app.localizedName == "Claude"
+    }
+
+    private func watchFrontApp() {
+        scene.working = Self.isClaude(NSWorkspace.shared.frontmostApplication)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.scene.working = Self.isClaude(app)
+        }
     }
 
     // MARK: Pausa / ripresa (schermo spento, Mac in stop, utente diverso)

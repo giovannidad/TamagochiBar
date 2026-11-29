@@ -10,6 +10,17 @@ final class SceneView: NSView {
     var onTap: (() -> Void)?
     var petX = 80
 
+    // "Modalità lavoro": quando usi Claude il pet costruisce qualcosa (casa, torre, razzo...).
+    var working = false {
+        didSet { if working != oldValue { lastKey = nil; needsDisplay = true } }
+    }
+    var workTick = 0
+    var workProgress = 0
+    var blueprintIndex = 0
+    private var doneAt: Int?
+    private var workX: Int { cols / 2 - 30 }
+    private var isWorking: Bool { working && pet.alive && !pet.state.sleeping }
+
     private let u: CGFloat = 2
     private let rows = 15
     private var targetX = 80
@@ -83,6 +94,7 @@ final class SceneView: NSView {
             blinkUntil = frameCount + 2
             blinkAt = frameCount + Int.random(in: 25...60)
         }
+        if isWorking && petX == workX { advanceWork() }
         let wanted = (pet.state.sleeping && anim == nil) ? SceneView.slowInterval : SceneView.fastInterval
         if wanted != interval && timer != nil { schedule(wanted) }
         // Ridisegna solo se qualcosa di visibile è cambiato.
@@ -91,6 +103,82 @@ final class SceneView: NSView {
             lastKey = key
             needsDisplay = true
         }
+    }
+
+    // MARK: Cantiere
+
+    private static let blueprints: [[String]] = [
+        // casa
+        [".....R.....", "....RRR....", "...RRRRR...", "..RRRRRRR..", ".RRRRRRRRR.", "RRRRRRRRRRR",
+         ".BBBBBBBBB.", ".BWWBBBWWB.", ".BWWBDBWWB.", ".BBBBDBBBB."],
+        // torre
+        ["B.B.B.B.B.B", "BBBBBBBBBBB", ".BBBBBBBBB.", ".BBWBBBWBB.", ".BBBBBBBBB.", ".BBBBDBBBB.",
+         ".BBBBBBBBB.", ".BWBBBBBWB.", ".BBBBBBBBB.", ".BBBDDDBBB."],
+        // razzo
+        [".....R.....", "....WWW....", "...WWWWW...", "...WWBWW...", "...WBBBW...", "...WWBWW...",
+         "...WWWWW...", "..RWWWWWR..", ".RR.WWW.RR.", "....FFF...."],
+    ]
+
+    private func blueprintColors(_ index: Int, _ pal: Palette) -> [Character: NSColor] {
+        switch index % 3 {
+        case 0: return ["R": pal.accent, "B": NSColor(red: 0.80, green: 0.35, blue: 0.25, alpha: 1),
+                        "W": NSColor(red: 0.55, green: 0.82, blue: 1, alpha: 1), "D": NSColor(red: 0.45, green: 0.28, blue: 0.12, alpha: 1)]
+        case 1: return ["B": NSColor(white: 0.62, alpha: 1), "W": NSColor(white: 0.2, alpha: 1), "D": NSColor(white: 0.3, alpha: 1)]
+        default: return ["R": pal.accent, "W": NSColor(white: 0.95, alpha: 1),
+                         "B": NSColor(red: 0.4, green: 0.7, blue: 1, alpha: 1), "F": NSColor(red: 1, green: 0.6, blue: 0.1, alpha: 1)]
+        }
+    }
+
+    private func blueprintTotal(_ index: Int) -> Int {
+        SceneView.blueprints[index % 3].reduce(0) { $0 + $1.filter { $0 != "." }.count }
+    }
+
+    /// Ogni "colpo di martello" posa qualche pezzo; a costruzione finita festeggia e ricomincia con un altro progetto.
+    private func advanceWork() {
+        workTick += 1
+        if let d = doneAt {
+            if workTick - d >= 16 { doneAt = nil; workProgress = 0; blueprintIndex += 1 }
+        } else if workTick % 6 == 3 {
+            let total = blueprintTotal(blueprintIndex)
+            workProgress += max(3, total / 16)
+            if workProgress >= total {
+                workProgress = total
+                doneAt = workTick
+                trigger(.hop)
+            }
+        }
+    }
+
+    private func drawWorksite(_ s: PetState) {
+        let pal = palette(s.seed)
+        let x0 = workX + spriteSize(s.stage) + 9
+        let rowsArt = SceneView.blueprints[blueprintIndex % 3]
+        let colors = blueprintColors(blueprintIndex, pal)
+        var k = 0
+        for (ri, line) in rowsArt.enumerated().reversed() {
+            for (ci, ch) in line.enumerated() where ch != "." {
+                if k < workProgress, let col = colors[ch] { fill(x0 + ci, rows - 10 + ri, 1, 1, col) }
+                else { fill(x0 + ci, rows - 10 + ri, 1, 1, NSColor(white: 0.14, alpha: 1)) }   // "progetto" ancora da costruire
+                k += 1
+            }
+        }
+    }
+
+    /// Elmetto, martello e goccia di sudore mentre lavora.
+    private func drawWorker(_ s: PetState, x: Int, top: Int, n: Int) {
+        let yellow = NSColor(red: 1, green: 0.82, blue: 0.1, alpha: 1)
+        fill(x + n / 2 - 2, top, 4, 1, yellow)
+        fill(x + n / 2 - 1, top - 1, 2, 1, yellow)
+        guard doneAt == nil, anim == nil else { return }
+        let down = (workTick / 3) % 2 == 1
+        let hx = x + n + 1
+        let hy = max(0, min(rows - 5, top + n / 2 - 3))
+        icon(down ? Icons.hammerDown : Icons.hammerUp, hx, hy)
+        if down && workTick % 6 == 3 {
+            fill(hx + 5, hy + 4, 1, 1, yellow)
+            fill(hx + 6, hy + 3, 1, 1, yellow)
+        }
+        fill(x - 1, top + 2 + (workTick / 2) % 3, 1, 1, NSColor(red: 0.5, green: 0.8, blue: 1, alpha: 1))
     }
 
     /// Riassume tutto ciò che influisce sul disegno: se non cambia, non ridisegno.
@@ -118,6 +206,9 @@ final class SceneView: NSView {
             if s.sleeping { h.combine((frameCount / 6) % 2) }
             let hasNeeds = s.sick || s.fullness < 30 || s.poops > 0 || s.energy < 20
             h.combine(hasNeeds)
+            if isWorking {
+                h.combine(workProgress); h.combine(blueprintIndex); h.combine((workTick / 3) % 2); h.combine(doneAt != nil)
+            }
             if hasNeeds && !s.sleeping { h.combine(frameCount / 14); h.combine(frameCount % 14 < 11) }
         }
         if let a = anim { h.combine(a.kind); h.combine(frameCount - a.start) } else { h.combine(-1) }
@@ -134,6 +225,12 @@ final class SceneView: NSView {
         let n = spriteSize(s.stage)
         let minX = 36, maxX = max(36, cols - n - 4)
         petX = min(max(petX, minX), maxX)
+        if working {
+            // va al cantiere e si ferma lì
+            targetX = min(max(workX, minX), maxX)
+            pause = 0
+            if petX == targetX { moving = false; return }
+        }
         if pause > 0 { pause -= 1; moving = false; return }
         if petX == targetX {
             targetX = Int.random(in: minX...maxX)
@@ -197,6 +294,7 @@ final class SceneView: NSView {
         default:
             drawHUD(s)
             for i in 0..<s.poops { icon(Icons.poop, cols - 8 - i * 7, rows - 5) }
+            if isWorking { drawWorksite(s) }
             drawCreature(s)
         }
     }
@@ -284,6 +382,8 @@ final class SceneView: NSView {
                 }
             }
         }
+
+        if isWorking { drawWorker(s, x: x, top: top, n: n) }
 
         // Effetti
         if s.sleeping {
