@@ -66,7 +66,7 @@ final class TamaController: NSObject, NSTouchBarDelegate {
     private let batteryLabel: NSTextField = {
         let l = NSTextField(labelWithString: "🔋 –")
         l.alignment = .center
-        l.widthAnchor.constraint(equalToConstant: 62).isActive = true
+        l.widthAnchor.constraint(equalToConstant: 80).isActive = true
         return l
     }()
     private static let netID = NSTouchBarItem.Identifier("it.tamagochi.net")
@@ -255,20 +255,34 @@ final class TamaController: NSObject, NSTouchBarDelegate {
         let pal = Palette(seed: s.seed)
         switch s.stage {
         case .egg: return (Sprite.egg(seed: s.seed), pal)
-        case .baby: return (Sprite.creature(seed: s.seed, size: 8), pal)
-        case .child: return (Sprite.creature(seed: s.seed, size: 10), pal)
-        default: return (Sprite.creature(seed: s.seed, size: 14), pal)
+        case .baby: return (Sprite.creature(seed: s.seed, stage: 0), pal)
+        case .child: return (Sprite.creature(seed: s.seed, stage: 1), pal)
+        default: return (Sprite.creature(seed: s.seed, stage: 2), pal)
         }
     }
 
     func trayImage() -> NSImage {
         let (sp, pal) = currentSprite()
-        return sp.image(cell: 1.5, pad: 0, palette: pal)
+        return sp.image(cell: 0.75, pad: 0, palette: pal)
+    }
+
+    /// Nome, tipo e stadio, per il menu in alto.
+    func infoText() -> String {
+        let s = pet.state
+        let cr = Creature(seed: s.seed)
+        let shiny = cr.shiny ? " · cromatico ✨" : ""
+        switch s.stage {
+        case .egg: return "Uovo · \(cr.type.nome)\(shiny)"
+        case .baby: return "\(cr.name(stage: 0)) · \(cr.type.nome)\(shiny)"
+        case .child: return "\(cr.name(stage: 1)) · \(cr.type.nome)\(shiny)"
+        case .adult: return "\(cr.name(stage: 2)) · \(cr.type.nome)\(shiny)"
+        case .dead: return "† \(cr.name(stage: 2)) · \(cr.type.nome)"
+        }
     }
 
     /// Icona per la barra dei menu: sagoma bianca del pet attuale (template), alta fino a ~21 punti.
     func menuBarImage() -> NSImage {
         let (sp, _) = currentSprite()
-        return sp.templateImage(cell: 1.5)
+        return sp.templateImage(cell: 0.75)
     }
 }

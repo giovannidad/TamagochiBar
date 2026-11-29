@@ -35,22 +35,25 @@ struct PetState: Codable {
     var poopTimer = 0.0
     var generation = 1
     var lastUpdate = Date()
+    var hatchedAt: Date? = nil   // nascita (orologio reale), per il contatore dei giorni
+    var diedAt: Date? = nil
 }
 
 final class Pet {
     // Tempi di gioco (secondi reali)
     static let hatchTime = 30.0
-    static let babyToChild = 600.0        // 10 minuti
-    static let childToAdult = 3600.0      // 1 ora
-    static let oldAge = 12.0 * 3600       // 12 ore da adulto
+    static let babyToChild = 3600.0       // 1 ora
+    static let childToAdult = 86400.0     // 1 giorno
     static let starveDeath = 1800.0       // 30 min a stomaco vuoto
     static let sickDeath = 1200.0         // 20 min malato senza cure
 
-    /// Durata di un "giorno" di gioco in secondi reali (1 ora): il pet vive al massimo ~13 ore.
-    static let dayLength = 3600.0
-
-    /// Giorni di vita, contando il giorno della nascita come giorno 1.
-    var days: Int { Int(state.ageSeconds / Pet.dayLength) + 1 }
+    /// Giorni di vita sull'orologio reale (24 ore ciascuno), contando il giorno della nascita come giorno 1.
+    /// Da morto il contatore si ferma al giorno della morte.
+    var days: Int {
+        guard let born = state.hatchedAt else { return 1 }
+        let end = state.diedAt ?? Date()
+        return max(0, Int(end.timeIntervalSince(born) / 86400)) + 1
+    }
 
     private(set) var state: PetState
     var onEvent: ((PetEvent) -> Void)?
@@ -73,6 +76,10 @@ final class Pet {
             self.state = loaded
         } else {
             self.state = Pet.freshEgg(generation: 1)
+        }
+        // Salvataggi di versioni precedenti: ricostruisce la data di nascita dall'età.
+        if alive && self.state.hatchedAt == nil {
+            self.state.hatchedAt = self.state.lastUpdate.addingTimeInterval(-self.state.ageSeconds)
         }
         if persist { update() }
     }
@@ -104,13 +111,18 @@ final class Pet {
         state.lastUpdate = now
         if delta > 0 {
             if delta > 30 {
-                // Il Mac era spento o in stop: il pet "sonnecchia" a ritmo ridotto e non può morire.
+                // L'app era chiusa (o il Mac spento): il pet "sonnecchia" a ritmo ridotto e non può morire.
                 simulate(min(delta, 12 * 3600) / 6, offline: true)
             } else {
                 simulate(delta, offline: false)
             }
         }
         if now.timeIntervalSince(lastSave) > 60 { save() }
+    }
+
+    /// Alla ripresa dopo una pausa del sistema: il tempo trascorso non conta, il pet era sospeso.
+    func skipElapsedTime(to now: Date = Date()) {
+        state.lastUpdate = now
     }
 
     private func simulate(_ seconds: Double, offline: Bool) {
@@ -129,6 +141,7 @@ final class Pet {
             state.eggSeconds += dt
             if state.eggSeconds >= Pet.hatchTime {
                 state.stage = .baby
+                state.hatchedAt = Date()
                 state.ageSeconds = 0
                 onEvent?(.hatched)
             }
@@ -198,11 +211,11 @@ final class Pet {
             state.starvingSeconds = 0
         }
 
-        if state.stage == .adult && state.ageSeconds >= Pet.oldAge { die() }
     }
 
     private func die() {
         state.stage = .dead
+        state.diedAt = Date()
         state.sleeping = false
         save()
         onEvent?(.died)

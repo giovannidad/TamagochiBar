@@ -36,28 +36,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ticker = t
     }
 
-    /// Con schermo spento, Mac in stop o utente cambiato la Touch Bar non si vede: fermo tutti i timer.
+    /// Il pet si sospende quando il sistema è in pausa: Mac in stop, schermo spento, schermo bloccato,
+    /// salvaschermo o altro utente attivo. Si ferma tutto (animazioni, timer e tempo di gioco)
+    /// e alla ripresa riparte da dove era, senza far passare il tempo trascorso.
+    private var pauseReasons = Set<String>()
+
     private func observeSleep() {
-        let nc = NSWorkspace.shared.notificationCenter
-        let off: [Notification.Name] = [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
-                                        NSWorkspace.sessionDidResignActiveNotification]
-        let on: [Notification.Name] = [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
-                                       NSWorkspace.sessionDidBecomeActiveNotification]
-        for n in off { nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.setActive(false) } }
-        for n in on { nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in self?.setActive(true) } }
+        let ws = NSWorkspace.shared.notificationCenter
+        let dn = DistributedNotificationCenter.default()
+        func pair(_ center: NotificationCenter, _ off: Notification.Name, _ on: Notification.Name, _ reason: String) {
+            center.addObserver(forName: off, object: nil, queue: .main) { [weak self] _ in self?.setPaused(true, reason) }
+            center.addObserver(forName: on, object: nil, queue: .main) { [weak self] _ in self?.setPaused(false, reason) }
+        }
+        pair(ws, NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification, "sleep")
+        pair(ws, NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification, "screen")
+        pair(ws, NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification, "session")
+        pair(dn, .init("com.apple.screenIsLocked"), .init("com.apple.screenIsUnlocked"), "lock")
+        pair(dn, .init("com.apple.screensaver.didstart"), .init("com.apple.screensaver.didstop"), "saver")
     }
 
-    private func setActive(_ active: Bool) {
-        if active {
-            pet.update()          // recupera il tempo trascorso (a ritmo ridotto)
-            controller.resume()
-            startTicker()
-            controller.refresh()
-        } else {
+    private func setPaused(_ paused: Bool, _ reason: String) {
+        let wasPaused = !pauseReasons.isEmpty
+        if paused { pauseReasons.insert(reason) } else { pauseReasons.remove(reason) }
+        let isPaused = !pauseReasons.isEmpty
+        guard isPaused != wasPaused else { return }
+        if isPaused {
+            pet.update()                 // registra lo stato fino a questo momento
             pet.save()
             controller.pause()
             ticker?.invalidate()
             ticker = nil
+        } else {
+            pet.skipElapsedTime()        // il tempo in pausa non conta
+            controller.resume()
+            startTicker()
+            controller.refresh()
         }
     }
 
@@ -104,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Icona nella barra dei menu (in alto)
 
     private var statusItem: NSStatusItem?
+    private var infoItem: NSMenuItem?
 
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -111,11 +125,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.toolTip = "Tamagochi"
 
         let menu = NSMenu()
+        let info = NSMenuItem(title: controller.infoText(), action: nil, keyEquivalent: "")
+        info.isEnabled = false
+        infoItem = info
         let show = NSMenuItem(title: "Mostra sulla Touch Bar", action: #selector(showBar), keyEquivalent: "")
         show.target = self
         let login = NSMenuItem(title: "Avvia al login", action: #selector(toggleLaunchAtLogin(_:)), keyEquivalent: "")
         login.target = self
         let quit = NSMenuItem(title: "Esci da Tamagochi", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(info)
+        menu.addItem(.separator())
         menu.addItem(show)
         menu.addItem(login)
         menu.addItem(.separator())
@@ -127,6 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onLookChange = { [weak self] in
             guard let self else { return }
             self.statusItem?.button?.image = self.controller.menuBarImage()
+            self.infoItem?.title = self.controller.infoText()
+            self.statusItem?.button?.toolTip = self.controller.infoText()
         }
     }
 }
